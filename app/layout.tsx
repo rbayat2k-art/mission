@@ -4,6 +4,7 @@ import "./globals.css";
 import "./access.css";
 import "./mission-attachments.css";
 import "./employee-mission-flow.css";
+import "./ui-redesign.css";
 import "leaflet/dist/leaflet.css";
 
 export async function generateMetadata(): Promise<Metadata> {

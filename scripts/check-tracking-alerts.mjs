@@ -31,15 +31,38 @@ function alertCopy(fullName, type, state, ageSeconds) {
   };
 }
 
-const connection = await mysql.createConnection({
-  host: process.env.DB_HOST?.trim() || "127.0.0.1",
-  port: Number(process.env.DB_PORT || 3306),
-  user: required("DB_USER"),
-  password: required("DB_PASSWORD"),
-  database: required("DB_NAME"),
-  charset: "utf8mb4",
-  timezone: "Z",
-});
+async function openConnectionWithRetry() {
+  const options = {
+    host: process.env.DB_HOST?.trim() || "127.0.0.1",
+    port: Number(process.env.DB_PORT || 3306),
+    user: required("DB_USER"),
+    password: required("DB_PASSWORD"),
+    database: required("DB_NAME"),
+    charset: "utf8mb4",
+    timezone: "Z",
+    connectTimeout: 8000,
+  };
+  for (let attempt = 1; attempt <= 3; attempt += 1) {
+    try {
+      return await mysql.createConnection(options);
+    } catch (error) {
+      const code = typeof error === "object" && error && "code" in error ? String(error.code) : "";
+      if ((code === "ER_CON_COUNT_ERROR" || code === "ECONNRESET" || code === "PROTOCOL_CONNECTION_LOST") && attempt < 3) {
+        await new Promise(resolve => setTimeout(resolve, attempt * 1200));
+        continue;
+      }
+      if (code === "ER_CON_COUNT_ERROR") {
+        console.error(`[tracking-alerts] skipped tick (${new Date().toISOString()}): MySQL connection limit reached`);
+        return null;
+      }
+      throw error;
+    }
+  }
+  return null;
+}
+
+const connection = await openConnectionWithRetry();
+if (!connection) process.exit(0);
 
 let lockAcquired = false;
 const pushJobs = [];

@@ -65,6 +65,19 @@ type MissionTrip = {
   coverageStatus: "complete" | "partial" | "missing";
 };
 
+async function mapWithConcurrency<T, R>(items: T[], limit: number, worker: (item: T) => Promise<R>): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let nextIndex = 0;
+  const runWorker = async () => {
+    while (nextIndex < items.length) {
+      const current = nextIndex++;
+      results[current] = await worker(items[current]);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(Math.max(1, limit), items.length) }, () => runWorker()));
+  return results;
+}
+
 function clampMinutes(start: string, end: string | null, rangeStart: string, rangeEnd: string, nowIso: string) {
   const from = Math.max(Date.parse(start), Date.parse(rangeStart));
   const to = Math.min(Date.parse(end ?? nowIso), Date.parse(rangeEnd));
@@ -281,19 +294,22 @@ async function loadUserReport(user: ReportUser, period: PerformancePeriod, now: 
   const verifiedWork = calculateWorkSessionMetrics(sessions, points, start, end, now);
   const activeMinutes = Math.floor(verifiedWork.intervalMilliseconds / 60_000);
   const eligibleSessions = sessions.filter(session => session.approvalStatus !== "rejected");
-  const attendanceDays = new Set(eligibleSessions.map(s => tehranDayKey(s.startedAt))).size;
-  const firstByDay = new Map<string, string>();
-  for (const session of eligibleSessions) {
-    const key = tehranDayKey(session.startedAt);
-    if (!firstByDay.has(key) || session.startedAt < firstByDay.get(key)!) firstByDay.set(key, session.startedAt);
-  }
-  const lateMinutes = [...firstByDay.values()].reduce((sum, value) => sum + Math.max(0, localMinuteOfDay(value) - STANDARD_START_MINUTES), 0);
-  const targetMinutes = attendanceDays * STANDARD_DAY_MINUTES;
   const minutesByDay = new Map<string, number>();
   for (const interval of verifiedWork.intervals) {
     const key = tehranDayKey(new Date(interval.start).toISOString());
     minutesByDay.set(key, (minutesByDay.get(key) ?? 0) + (interval.end - interval.start) / 60_000);
   }
+  const firstByDay = new Map<string, string>();
+  const attendanceDayKeys = new Set<string>(minutesByDay.keys());
+  for (const session of eligibleSessions) {
+    if (session.startedAt < start || session.startedAt >= end) continue;
+    const key = tehranDayKey(session.startedAt);
+    attendanceDayKeys.add(key);
+    if (!firstByDay.has(key) || session.startedAt < firstByDay.get(key)!) firstByDay.set(key, session.startedAt);
+  }
+  const attendanceDays = attendanceDayKeys.size;
+  const lateMinutes = [...firstByDay.values()].reduce((sum, value) => sum + Math.max(0, localMinuteOfDay(value) - STANDARD_START_MINUTES), 0);
+  const targetMinutes = attendanceDays * STANDARD_DAY_MINUTES;
   const overtimeMinutes = Math.floor([...minutesByDay.values()].reduce((sum, minutes) => sum + Math.max(0, minutes - OVERTIME_START_MINUTES), 0));
   const shortfallMinutes = Math.max(0, targetMinutes - activeMinutes);
 
@@ -306,7 +322,8 @@ async function loadUserReport(user: ReportUser, period: PerformancePeriod, now: 
   const movingMinutes = missionTrips.reduce((sum, trip) => sum + trip.movingMinutes, 0);
   const stoppedMinutes = missionTrips.reduce((sum, trip) => sum + trip.stoppedMinutes, 0);
   const missionDistanceKm = Math.round(missionTrips.reduce((sum, trip) => sum + trip.distanceKm, 0) * 10) / 10;
-  const onSiteMinutes = completed.reduce((sum, mission) => mission.destinationRecordedAt ? sum + clampMinutes(mission.destinationRecordedAt, mission.completedAt, start, end, nowIso) : sum, 0);
+  const onSiteTimedMissions = completed.filter(mission => Boolean(mission.destinationRecordedAt));
+  const onSiteMinutes = onSiteTimedMissions.reduce((sum, mission) => sum + clampMinutes(mission.destinationRecordedAt!, mission.completedAt, start, end, nowIso), 0);
   const totalMissionMinutes = completed.reduce((sum, mission) => mission.startedAt ? sum + clampMinutes(mission.startedAt, mission.completedAt, start, end, nowIso) : sum, 0);
   const classifiedMinutes = Math.min(activeMinutes, Math.round(onSiteMinutes + travelMinutes));
 
@@ -407,7 +424,7 @@ async function loadUserReport(user: ReportUser, period: PerformancePeriod, now: 
       firstDestinationAt: destinationTimestamps[0] ?? null, lastDestinationAt: destinationTimestamps.at(-1) ?? null,
       destinations, locationPointCount: points.length, missionTrips,
       averageTravelMinutes: missionTrips.length ? Math.round(travelMinutes / missionTrips.length) : 0,
-      averageOnSiteMinutes: completed.length ? Math.round(onSiteMinutes / completed.length) : 0,
+      averageOnSiteMinutes: onSiteTimedMissions.length ? Math.round(onSiteMinutes / onSiteTimedMissions.length) : 0,
       averageMissionDistanceKm: measuredMissionTrips.length ? Math.round(missionDistanceKm / measuredMissionTrips.length * 10) / 10 : 0,
     },
     integrity: {
@@ -453,6 +470,7 @@ function summarizeRows(rows: PerformanceUserReport[]) {
     tripCount: sum.tripCount + row.movement.missionTrips.length,
     movingMinutes: sum.movingMinutes + row.movement.movingMinutes,
     onSiteMinutes: sum.onSiteMinutes + row.movement.onSiteMinutes,
+    onSiteTimedCount: sum.onSiteTimedCount + row.missions.missionDetails.filter(m => Boolean(m.destinationRecordedAt)).length,
     totalExpenses: sum.totalExpenses + row.finance.total,
     gpsGapMinutes: sum.gpsGapMinutes + row.integrity.gpsGapMinutes,
     internetGapMinutes: sum.internetGapMinutes + row.integrity.internetGapMinutes,
@@ -461,7 +479,7 @@ function summarizeRows(rows: PerformanceUserReport[]) {
     firstVisitSuccessfulCount: 0, followUpCount: 0, timedMissionCount: 0, totalMissionMinutes: 0,
     approvedCount: 0, overdueCount: 0, confirmedScore: 0, pendingScore: 0, distanceKm: 0,
     missionDistanceKm: 0, measuredMissionCount: 0, travelMinutes: 0, tripCount: 0, movingMinutes: 0,
-    onSiteMinutes: 0, totalExpenses: 0, gpsGapMinutes: 0, internetGapMinutes: 0,
+    onSiteMinutes: 0, onSiteTimedCount: 0, totalExpenses: 0, gpsGapMinutes: 0, internetGapMinutes: 0,
   });
   return {
     userCount: rows.length,
@@ -489,7 +507,7 @@ function summarizeRows(rows: PerformanceUserReport[]) {
     followUpRate: percent(sums.followUpCount, sums.completedCount),
     averageMissionMinutes: sums.timedMissionCount ? Math.round(sums.totalMissionMinutes / sums.timedMissionCount) : 0,
     averageTravelMinutes: sums.tripCount ? Math.round(sums.travelMinutes / sums.tripCount) : 0,
-    averageOnSiteMinutes: sums.completedCount ? Math.round(sums.onSiteMinutes / sums.completedCount) : 0,
+    averageOnSiteMinutes: sums.onSiteTimedCount ? Math.round(sums.onSiteMinutes / sums.onSiteTimedCount) : 0,
     averageMissionDistanceKm: sums.measuredMissionCount ? Math.round(sums.missionDistanceKm / sums.measuredMissionCount * 10) / 10 : 0,
     gpsCoverageRate: percent(sums.activeMinutes, sums.rawMinutes),
   };
@@ -532,13 +550,13 @@ export async function getPerformanceReport(
   } else {
     users = await db.prepare(`SELECT u.id, u.full_name AS fullName, u.username, s.full_name AS supervisorName FROM users u LEFT JOIN users s ON s.id = u.supervisor_id WHERE u.role = 'employee' AND u.status = 'active' ORDER BY u.full_name`).all<ReportUser>();
   }
-  const rows = await Promise.all(users.results.map(user => loadUserReport(user, period, now)));
+  const rows = await mapWithConcurrency(users.results, 2, user => loadUserReport(user, period, now));
   const totals = summarizeRows(rows);
   const dailySeries = summarizeDailySeries(rows);
   let comparison = null;
   if (options.includeComparison) {
     const comparisonNow = previousPeriodNow(now, period);
-    const previousRows = await Promise.all(users.results.map(user => loadUserReport(user, period, comparisonNow)));
+    const previousRows = await mapWithConcurrency(users.results, 2, user => loadUserReport(user, period, comparisonNow));
     const previousTotals = summarizeRows(previousRows);
     const metrics = {
       activeMinutes: comparisonMetric(totals.activeMinutes, previousTotals.activeMinutes),

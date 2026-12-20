@@ -10,5 +10,5 @@ export async function GET(request: Request) {
   return Response.json({
     rows: report.rows, totals: report.totals, dailySeries: report.dailySeries,
     comparison: report.comparison, policy: report.policy, range: report.range, period,
-  });
+  }, { headers: { "Cache-Control": "no-store" } });
 }

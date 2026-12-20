@@ -114,7 +114,7 @@ export default function PushNotificationBootstrap({ active, userId = "", onMessa
 
   const activate = async () => {
     if (!settings?.configured) return onMessage("ارسال اعلان هنوز روی سرور تنظیم نشده است");
-    if (getPushDeviceState() === "unsupported") return onMessage("این مرورگر از اعلان ویندوز پشتیبانی نمی‌کند");
+    if (getPushDeviceState() === "unsupported") return onMessage("این مرورگر از اعلان فوری دستگاه پشتیبانی نمی‌کند");
     if (Notification.permission === "denied") return onMessage("اعلان این سایت در مرورگر مسدود است؛ از تنظیمات سایت آن را روی Allow بگذارید");
     setBusy(true);
     try {
@@ -124,7 +124,7 @@ export default function PushNotificationBootstrap({ active, userId = "", onMessa
       await ensurePushDevice(settings.publicKey);
       await fetch("/api/notifications/settings", { method: "PATCH", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ enabled: true }) });
       setState("subscribed");
-      onMessage("اعلان‌های ویندوز برای این سیستم فعال شد");
+      onMessage("اعلان‌های فوری برای این دستگاه فعال شد");
     } catch (error) {
       onMessage(error instanceof Error ? error.message : "فعال‌سازی اعلان ناموفق بود");
     } finally {
@@ -135,8 +135,8 @@ export default function PushNotificationBootstrap({ active, userId = "", onMessa
   if (isNativeAndroid() || nativeOnly || !active || dismissed || !settings?.enabled || state === "subscribed" || state === "unsupported") return null;
   return <aside className={`push-permission-banner ${state === "denied" ? "blocked" : ""}`} role="status">
     <span aria-hidden="true">♧</span>
-    <div><b>{state === "denied" ? "اعلان ویندوز در مرورگر مسدود است" : "اعلان فوری عملیات و GPS را فعال کنید"}</b><small>{state === "denied" ? "در تنظیمات سایت taprasystem.ir، گزینه Notifications را روی Allow بگذارید." : "پس از فعال‌سازی، قطع GPS، ارجاع و پیام جدید حتی بیرون از این صفحه در سمت راست ویندوز نمایش داده می‌شود."}</small></div>
-    {state !== "denied" && <button type="button" onClick={activate} disabled={busy}>{busy ? "در حال فعال‌سازی…" : "فعال‌سازی اعلان ویندوز"}</button>}
+    <div><b>{state === "denied" ? "اعلان فوری در مرورگر مسدود است" : "اعلان فوری مأموریت‌ها و پیام‌ها را فعال کنید"}</b><small>{state === "denied" ? "در تنظیمات سایت taprasystem.ir، گزینه Notifications را روی Allow بگذارید." : "پس از فعال‌سازی، مأموریت جدید، قطع GPS، ارجاع و پیام جدید حتی وقتی صفحه بسته است روی دستگاه نمایش داده می‌شود."}</small></div>
+    {state !== "denied" && <button type="button" onClick={activate} disabled={busy}>{busy ? "در حال فعال‌سازی…" : "فعال‌سازی اعلان"}</button>}
     <button type="button" className="dismiss" aria-label="بستن پیام" onClick={() => setDismissed(true)}>×</button>
   </aside>;
 }
