@@ -1,6 +1,6 @@
 {
   "name": "rahkar-field-operations",
-  "version": "2.10.5",
+  "version": "2.10.6",
   "private": true,
   "engines": {
     "node": ">=22.13.0"
@@ -40,23 +40,23 @@
   },
   "dependencies": {
     "leaflet": "1.9.4",
-    "mysql2": "3.23.3",
-    "next": "16.3.4",
+    "mysql2": "3.27.0",
+    "next": "16.5.3",
     "react": "19.2.8",
     "react-dom": "19.2.8",
     "web-push": "3.6.7"
   },
   "devDependencies": {
     "@eslint/js": "9.39.4",
-    "@next/eslint-plugin-next": "16.3.4",
+    "@next/eslint-plugin-next": "16.5.3",
     "@playwright/test": "^1.62.1",
     "@tailwindcss/postcss": "4.2.1",
-    "axe-core": "4.11.4",
     "@types/leaflet": "1.9.22",
     "@types/node": "22.19.19",
     "@types/react": "19.2.18",
     "@types/react-dom": "19.2.4",
     "@types/web-push": "3.6.4",
+    "axe-core": "4.11.4",
     "eslint": "9.39.4",
     "eslint-plugin-jsx-a11y": "6.10.2",
     "eslint-plugin-react": "7.37.5",
@@ -64,7 +64,7 @@
     "globals": "16.4.0",
     "tailwindcss": "4.2.1",
     "typescript": "5.9.3",
-    "typescript-eslint": "8.59.3"
+    "typescript-eslint": "8.77.0"
   },
   "type": "module"
 }

@@ -11,6 +11,33 @@ test("focus, entry and notification reads coalesce into one request", async () =
   const first=refresher.refresh();assert.equal(refresher.refresh(),first);
   response.resolve(["new"]);await first;assert.equal(reads,1);assert.deepEqual(applied,[["new"]]);refresher.dispose();
 });
+test("signals during a read coalesce into one trailing read, even after an error",async()=>{
+  for(const fails of [false,true]){
+    const gate=deferred(), applied=[];
+    let reads=0;
+    const refresher=createMissionRefresh({revision:()=>0, apply:v=>applied.push(v),read:async()=>{
+      if(++reads===1){await gate.promise;if(fails)throw Error("offline");return "old"}
+      return "new";
+    }});
+    const first=refresher.refresh().catch(()=>{});
+    const next=refresher.signal();
+    assert.equal(refresher.signal(),next);
+    gate.resolve();await Promise.all([first,next]);
+    assert.equal(reads,2);assert.equal(applied.at(-1),"new");
+    refresher.dispose();
+  }
+});
+test("queued signal cannot cross logout or a local mission edit",async()=>{
+  for(const logout of [false,true]){
+    const gate=deferred();let revision=0,reads=0;
+    const refresher=createMissionRefresh({revision:()=>revision,apply:()=>assert.fail("stale data"),read:()=>{reads++;return gate.promise}});
+    const first=refresher.refresh();await Promise.resolve();
+    const next=refresher.signal();
+    if(logout)refresher.dispose();else revision++;
+    gate.resolve();await Promise.all([first,next]);assert.equal(reads,1);
+    refresher.dispose();
+  }
+});
 test("logout/disposal aborts and rejects late prior-account data", async () => {
   const response=deferred();let signal;const applied=[];
   const refresher=createMissionRefresh({read:arg=>{signal=arg;return response.promise},apply:value=>applied.push(value),revision:()=>0});

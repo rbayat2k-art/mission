@@ -26,6 +26,7 @@ import { EmployeeFollowUpPanel, FollowUpActionCenter } from "./components/Follow
 import MissionAttachmentPicker from "./components/MissionAttachmentPicker";
 import MissionBriefAttachments from "./components/MissionBriefAttachments";
 import { missionWorkEntryStep } from "../lib/employee-mission-flow";
+import { browserFixTime, isVisitFix } from "../lib/browser-fix-time";
 import { MAX_CONCURRENT_MISSIONS, missionStartCancellationState } from "../lib/mission-start-policy";
 import { detachPushDevice } from "../lib/push-client";
 import type { MissionAssigneesResponse } from "../lib/mission-assignee-order";
@@ -180,6 +181,18 @@ function emptyMissionStepDraft(index = 0): MissionStepDraft {
 
 function emptyMissionTaskDraft(index = 0): MissionTaskDraft {
   return {localId:`task-${Date.now()}-${index}-${Math.random().toString(36).slice(2)}`,title:"",description:""};
+}
+
+function MissionProgress({ mission }: { mission: Pick<ApiMission, "workflowType" | "steps" | "currentStepNo" | "tasks"> }) {
+  if (mission.workflowType === "multi_stage" && mission.steps?.length) {
+    const step = currentMissionStep(mission);
+    return <small className="mission-progress-hint">مرحله {Number(mission.currentStepNo ?? 1).toLocaleString("fa-IR")} از {mission.steps.length.toLocaleString("fa-IR")} · {step?.title}</small>;
+  }
+  if (mission.workflowType === "task_list" && mission.tasks?.length) {
+    const decided = mission.tasks.filter(task => task.status !== "open").length;
+    return <small className="mission-progress-hint">{decided.toLocaleString("fa-IR")} از {mission.tasks.length.toLocaleString("fa-IR")} کار تعیین‌تکلیف شده</small>;
+  }
+  return null;
 }
 
 function currentMissionStep(mission: Pick<ApiMission,"steps"|"currentStepNo">) {
@@ -415,7 +428,7 @@ function EmployeeDailySummaryView({ summary, onOpenMission, showAdvisory = false
     {performance && performance.dailySeries.length > 0 && <section className="employee-personal-chart"><div className="summary-section-title"><span>▥</span><div><h3>روند عملکرد شخصی من</h3><p>کارکرد، زمان مسیر و مأموریت موفق؛ بدون نمایش نقشه</p></div></div><div className="employee-chart-legend"><span className="work">کارکرد</span><span className="travel">زمان مسیر</span><span className="success">مأموریت موفق</span></div><div className="employee-chart-scroll"><div className="employee-chart-bars">{performance.dailySeries.map(point=><div key={point.date} className="employee-chart-day"><div><i className="work" style={{height:`${Math.max(3,point.activeMinutes/chartMax*100)}%`}} title={`${point.activeMinutes} دقیقه کارکرد`}/><i className="travel" style={{height:`${Math.max(3,point.travelMinutes/chartMax*100)}%`}} title={`${point.travelMinutes} دقیقه مسیر`}/><i className="success" style={{height:`${Math.max(3,point.successfulCount*60/chartMax*100)}%`}} title={`${point.successfulCount} مأموریت موفق`}/></div><b>{point.successfulCount.toLocaleString("fa-IR")}</b><small>{new Date(point.date).toLocaleDateString("fa-IR-u-ca-persian",{weekday:"short",day:"numeric"})}</small></div>)}</div></div></section>}
     <section className="today-places"><div className="summary-section-title"><span>⌖</span><div><h3>مقصدها و حضور امروز</h3><p>بدون نمایش نقشه مسیر</p></div></div><div className="location-window"><span><small>اولین ثبت موقعیت</small><b>{formatPersianTime(summary.locationSummary.firstAt)}</b></span><span><small>آخرین ثبت موقعیت</small><b>{formatPersianTime(summary.locationSummary.lastAt)}</b></span><span><small>نقاط ثبت‌شده</small><b>{summary.locationSummary.pointCount.toLocaleString("fa-IR")}</b></span></div>{summary.destinations.length ? <div className="destination-chips">{summary.destinations.map(destination=><span key={destination}>⌖ {destination}</span>)}</div> : <p className="summary-empty">امروز هنوز مقصدی در گزارش مأموریت ثبت نشده است.</p>}</section>
     <section className="daily-mission-section"><div className="summary-section-title"><span>✓</span><div><h3>مراجعات و نتایج ثبت‌شده امروز</h3><p>هر نتیجه ثبت‌شده؛ چه انجام‌شده و چه نیازمند پیگیری</p></div></div>{summary.completed.length ? <div className="daily-mission-items">{summary.completed.map(mission=>{const content=<><span className={mission.result === "انجام شد" ? "summary-result success" : "summary-result warning"}>{mission.result === "انجام شد" ? "✓" : "◷"} {mission.result ?? "گزارش ثبت‌شده"}</span><b>{mission.title}</b><small>{mission.destinationName ?? "بدون مقصد"} · {formatPersianTime(mission.completedAt)}</small><p>{mission.report ?? "بدون توضیح"}</p></>;return onOpenMission?<button key={mission.id} onClick={()=>onOpenMission(mission)}>{content}<i>مشاهده کامل ←</i></button>:<div key={mission.id}>{content}</div>})}</div>:<p className="summary-empty">امروز هنوز نتیجه مأموریتی ثبت نشده است.</p>}</section>
-    <section className="daily-mission-section incomplete"><div className="summary-section-title"><span>◷</span><div><h3>کارهای باز یا نیازمند پیگیری</h3><p>این موارد با پایان فعالیت حذف نمی‌شوند</p></div></div>{summary.incomplete.length ? <div className="daily-mission-items">{summary.incomplete.map(mission=><div key={mission.id}><span className="summary-result open">{mission.status === "in_progress" ? "در حال انجام" : mission.status === "revision" ? "نیازمند اصلاح" : ["follow_up","follow_up_pending"].includes(mission.status) ? "پیگیری مجدد" : "باز"}</span><b>{mission.title}</b><small>{mission.destinationName ?? "مقصد ثبت نشده"} · {mission.deadline ?? "بدون مهلت"}</small></div>)}</div>:<p className="summary-empty success-text">همه مأموریت‌های امروز تعیین‌تکلیف شده‌اند.</p>}</section>
+    <section className="daily-mission-section incomplete"><div className="summary-section-title"><span>◷</span><div><h3>کارهای باز یا نیازمند پیگیری</h3><p>این موارد با پایان فعالیت حذف نمی‌شوند</p></div></div>{summary.incomplete.length ? <div className="daily-mission-items">{summary.incomplete.map(mission=><div key={mission.id}><span className="summary-result open">{mission.status === "in_progress" ? "در حال انجام" : mission.status === "stage_waiting" ? "در انتظار مرحله بعد" : mission.status === "revision" ? "نیازمند اصلاح" : ["follow_up","follow_up_pending"].includes(mission.status) ? "پیگیری مجدد" : "باز"}</span><b>{mission.title}</b><small>{mission.destinationName ?? "مقصد ثبت نشده"} · {mission.deadline ?? "بدون مهلت"}</small></div>)}</div>:<p className="summary-empty success-text">همه مأموریت‌های امروز تعیین‌تکلیف شده‌اند.</p>}</section>
   </div>;
 }
 
@@ -547,6 +560,8 @@ function EmployeeApp() {
   }, [employeeUserId]);
   const refreshEmployeeMissions = useCallback(() => missionRefresh.current?.refresh() ?? Promise.resolve(), []);
   const [selectedMission, setSelectedMission] = useState<UiMission>(emptyMission);
+  const contentRef = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (contentRef.current) contentRef.current.scrollTop = 0; }, [screen, workStep]);
   const [missionEvents, setMissionEvents] = useState<ApiMissionEvent[]>([]);
   const [missionEventsLoading, setMissionEventsLoading] = useState(false);
   const [newReferrerName, setNewReferrerName] = useState("");
@@ -614,7 +629,7 @@ function EmployeeApp() {
   const applyEmployeeMissions = useCallback((items:ApiMission[]) => {
     setMissions(items.map((mission) => ({
       ...mission,
-      meta: `${mission.workflowType==="task_list"?`${Number(mission.tasks?.filter(task=>task.status!=="open").length??0).toLocaleString("fa-IR")} از ${Number(mission.tasks?.length??0).toLocaleString("fa-IR")} کار · ${mission.destinationName??"مقصد هنگام انجام ثبت می‌شود"}`:currentMissionStep(mission)?.destinationName ?? mission.destinationName ?? (mission.workflowType === "multi_stage" ? `مرحله ${Number(mission.currentStepNo ?? 1).toLocaleString("fa-IR")} از ${Number(mission.steps?.length ?? 0).toLocaleString("fa-IR")}` : "مقصد هنگام انجام ثبت می‌شود")} · ${mission.deadline ?? "بدون مهلت"} · ثبت ${formatPersianDateTime(mission.createdAt)}`,
+      meta: `${mission.workflowType==="task_list"?`${Number(mission.tasks?.filter(task=>task.status!=="open").length??0).toLocaleString("fa-IR")} از ${Number(mission.tasks?.length??0).toLocaleString("fa-IR")} کار · ${mission.destinationName??"مقصد هنگام انجام ثبت می‌شود"}`:currentMissionStep(mission)?.destinationName ?? mission.destinationName ?? "مقصد هنگام انجام ثبت می‌شود"} · ${mission.deadline ?? "بدون مهلت"} · ثبت ${formatPersianDateTime(mission.createdAt)}`,
       type: mission.source === "employee" ? "خودم" : "مدیر",
       priority: mission.priority === "urgent" ? "فوری" : "عادی",
       backendStatus: mission.status,
@@ -637,20 +652,21 @@ function EmployeeApp() {
     });
     missionRefresh.current = refresh;
     const update = () => { if (document.visibilityState !== "hidden" && navigator.onLine) void refresh.refresh().catch(() => undefined); };
-    const notified = (event:Event) => { if ((event as CustomEvent<{userId?:string}>).detail?.userId === employeeUserId) update(); };
+    const onSignal = () => { if (document.visibilityState !== "hidden" && navigator.onLine) void refresh.signal().catch(() => undefined); };
+    const notified = (event:Event) => { if ((event as CustomEvent<{userId?:string}>).detail?.userId === employeeUserId) onSignal(); };
     const initial = window.setTimeout(update, 0);
     const interval = window.setInterval(update, 10_000);
-    window.addEventListener("focus", update);
-    window.addEventListener("online", update);
-    document.addEventListener("visibilitychange", update);
+    window.addEventListener("focus", onSignal);
+    window.addEventListener("online", onSignal);
+    document.addEventListener("visibilitychange", onSignal);
     window.addEventListener("tapra-missions-changed", notified);
     return () => {
       refresh.dispose();
       if (missionRefresh.current === refresh) missionRefresh.current = null;
       window.clearTimeout(initial); window.clearInterval(interval);
-      window.removeEventListener("focus", update);
-      window.removeEventListener("online", update);
-      document.removeEventListener("visibilitychange", update);
+      window.removeEventListener("focus", onSignal);
+      window.removeEventListener("online", onSignal);
+      document.removeEventListener("visibilitychange", onSignal);
       window.removeEventListener("tapra-missions-changed", notified);
     };
   }, [signedIn, employeeUserId, applyEmployeeMissions]);
@@ -853,11 +869,16 @@ function EmployeeApp() {
   useEffect(() => {
     if (!signedIn || !working) { const idleTimer = window.setTimeout(() => setGpsStatus("idle"), 0); return () => window.clearTimeout(idleTimer); }
     if (!navigator.geolocation) { const errorTimer = window.setTimeout(() => setGpsStatus("error"), 0); return () => window.clearTimeout(errorTimer); }
+    let disposed = false;
     const timer = window.setTimeout(() => setGpsStatus("requesting"), 0);
     const watchId = navigator.geolocation.watchPosition(async (position) => {
+      if (disposed) return;
+      window.clearTimeout(timer);
+      const recordedAt = browserFixTime(position.timestamp);
+      if (!recordedAt) { setGpsStatus("error"); setLatestGps(null); return; }
       setGpsStatus("active");
       setGpsAccuracy(Math.round(position.coords.accuracy));
-      const recordedAt = new Date(position.timestamp).toISOString();
+
       setLatestGps({ latitude:position.coords.latitude, longitude:position.coords.longitude, accuracy:position.coords.accuracy, recordedAt });
       gpsProblemReported.current = false;
       if (isNativeAndroidApp()) return;
@@ -877,6 +898,8 @@ function EmployeeApp() {
         await loadEmployeeData().catch(() => undefined);
       }
     }, async (error) => {
+      if (disposed) return;
+      window.clearTimeout(timer);
       const denied = error.code === error.PERMISSION_DENIED;
       setGpsStatus(denied ? "denied" : "error");
       if (!gpsProblemReported.current) {
@@ -884,8 +907,8 @@ function EmployeeApp() {
         await sendJsonOrQueue(employeeUserId, "/api/integrity", "POST", { type: denied ? "gps_permission_denied" : "gps_unavailable", details: { code: error.code, message: error.message }, occurredAt: new Date().toISOString() }).catch(() => undefined);
         setPendingSync(await getOutboxCount(employeeUserId).catch(() => 0));
       }
-    }, { enableHighAccuracy: true, maximumAge: 10_000, timeout: 20_000 });
-    return () => { window.clearTimeout(timer); navigator.geolocation.clearWatch(watchId); };
+    }, { enableHighAccuracy: true, maximumAge: 0, timeout: 20_000 });
+    return () => { disposed = true; window.clearTimeout(timer); navigator.geolocation.clearWatch(watchId); };
   }, [employeeUserId, signedIn, working, workSessionId, loadEmployeeData, notify]);
 
   const addMission = async (e: FormEvent) => {
@@ -930,10 +953,11 @@ function EmployeeApp() {
     setMissions(current=>current.map(mission=>mission.id===selectedMission.id?update(mission):mission));
   };
 
+  const visitGps = isVisitFix(latestGps, workSessionStartAt, clockTick) ? latestGps : null;
   const registerDestination = async () => {
     if(destinationRequest.current)return;
     if (!working) return notify("برای ثبت مقصد، ابتدا فعالیت روزانه را شروع کنید");
-    if (!latestGps || Date.now() - Date.parse(latestGps.recordedAt) > 2 * 60_000) return notify("موقعیت GPS تازه دریافت نشده؛ چند لحظه در فضای باز منتظر بمانید و دوباره بزنید");
+    if (!isVisitFix(latestGps, workSessionStartAt)) return notify("برای ثبت مقصد منتظر دریافت موقعیت تازه در همین نوبت بمانید");
     if (destinationName.trim().length < 2) return notify("نام یا آدرس مقصد را وارد کنید");
     destinationRequest.current=true;setDestinationSaving(true);
     try {
@@ -1125,8 +1149,8 @@ function EmployeeApp() {
     await loadDailySummary("daily").catch(error => { setScreen("home"); notify(error instanceof Error ? error.message : "دریافت گزارش پایان کار ناموفق بود"); });
   };
 
-  const captureFreshGps = async () => {
-    if (latestGps && Date.now() - Date.parse(latestGps.recordedAt) <= 60_000 && latestGps.accuracy <= 100) return latestGps;
+  const captureFreshGps = async (forVisit = false) => {
+    if (!forVisit && latestGps && Date.now() - Date.parse(latestGps.recordedAt) <= 60_000 && latestGps.accuracy <= 100) return latestGps;
     if (!navigator.geolocation) throw new Error("GPS در این دستگاه در دسترس نیست");
     if (!window.isSecureContext) throw new Error("برای دریافت GPS باید سامانه با اتصال امن HTTPS باز شود");
     setGpsStatus("requesting");
@@ -1141,7 +1165,9 @@ function EmployeeApp() {
         action();
       };
       const watchId = navigator.geolocation.watchPosition(position => {
-        const location = { latitude:position.coords.latitude, longitude:position.coords.longitude, accuracy:position.coords.accuracy, recordedAt:new Date(position.timestamp).toISOString() };
+        const recordedAt = browserFixTime(position.timestamp);
+        if (!recordedAt || (forVisit && !isVisitFix({recordedAt, accuracy:position.coords.accuracy}, workSessionStartAt))) return;
+        const location = { latitude:position.coords.latitude, longitude:position.coords.longitude, accuracy:position.coords.accuracy, recordedAt };
         bestAccuracy = bestAccuracy === null ? location.accuracy : Math.min(bestAccuracy, location.accuracy);
         setGpsAccuracy(Math.round(bestAccuracy));
         if (location.accuracy > 100) return;
@@ -1151,7 +1177,7 @@ function EmployeeApp() {
         if (error.code !== error.PERMISSION_DENIED) return;
         setGpsStatus("denied");
         finish(() => reject(new Error("مجوز GPS مسدود است؛ دسترسی Location را روی Allow و Precise قرار دهید")));
-      }, { enableHighAccuracy:true, maximumAge:30_000, timeout:45_000 });
+      }, { enableHighAccuracy:true, maximumAge:forVisit ? 0 : 30_000, timeout:45_000 });
       const waitTimer = window.setTimeout(() => {
         setGpsStatus("error");
         finish(() => reject(new Error(bestAccuracy !== null
@@ -1235,7 +1261,7 @@ function EmployeeApp() {
     if (gpsRetrying) return;
     setGpsRetrying(true);
     try {
-      await captureFreshGps();
+      await captureFreshGps(screen === "work" && workStep === 0);
       notify("موقعیت GPS با موفقیت دریافت شد");
     } catch (error) {
       notify(error instanceof Error ? error.message : "دریافت GPS ناموفق بود؛ دسترسی موقعیت مرورگر را بررسی کنید");
@@ -1258,7 +1284,7 @@ function EmployeeApp() {
     .filter(m => ["in_progress", "open", "follow_up"].includes(m.status) && m.backendStatus !== "follow_up_pending")
     .sort((a, b) => (a.backendStatus === "in_progress" ? 0 : 1) - (b.backendStatus === "in_progress" ? 0 : 1) || executionRankSortValue(a.executionRank) - executionRankSortValue(b.executionRank))
     .slice(0, 3);
-  const nextMission = homePriorityQueue[0] ?? employeeSortedMissions[0];
+  const requiresArrival = Boolean(currentMissionStep(selectedMission)?.requiresLocation ?? true);
   const employeeSearchNormalized = employeeMissionSearch.trim().toLowerCase();
   const visibleEmployeeMissions = employeeSortedMissions.filter(m => {
     if (m.status !== missionTab) return false;
@@ -1316,7 +1342,7 @@ function EmployeeApp() {
           <button className="notification" onClick={() => setScreen("notifications")} aria-label={`اعلان‌ها؛ ${notificationCounts.unread.toLocaleString("fa-IR")} خوانده‌نشده`}>♧{notificationCounts.unread>0&&<i/>}{notificationCounts.open>0&&<b>{notificationCounts.open.toLocaleString("fa-IR")}</b>}</button>
         </header>
 
-        <div className="app-content">
+        <div ref={contentRef} className="app-content">
           {screen === "home" && (
             <>
               {(offline || pendingSync > 0 || syncConflicts.length > 0) && <div className="offline-banner"><Icon>⌁</Icon><span><b>{syncConflicts.length > 0 ? `تعارض ${syncConflicts[0].position.toLocaleString("fa-IR")} از ${syncConflicts[0].total.toLocaleString("fa-IR")}` : offline ? "اتصال اینترنت قطع است" : "در حال همگام‌سازی"}</b><small>{syncConflicts.length > 0 ? `${outboxOperationLabel(syncConflicts[0].operation)} · ${syncConflicts[0].serverError} · تغییر محلی محفوظ است و دوباره ارسال نمی‌شود.` : `${pendingSync.toLocaleString("fa-IR")} تغییر متعلق به همین حساب در انتظار ارسال است`}</small></span>{syncConflicts.length > 0 ? <><button onClick={() => void refreshConflictServerData()}>دریافت اطلاعات جدید سرور</button>{syncConflicts[0].reapplyable&&<button onClick={() => void reapplySyncConflict()}>اعمال مجدد تغییر</button>}<button onClick={() => void discardSyncConflict()}>حذف همین تغییر محلی</button></> : <button onClick={() => syncQueued().catch(() => notify("همگام‌سازی هنوز ممکن نیست"))}>تلاش مجدد</button>}</div>}
@@ -1328,7 +1354,7 @@ function EmployeeApp() {
                 {working && gpsStatus !== "active" && <button type="button" className="gps-retry-pill" disabled={gpsRetrying} onClick={() => void retryGpsNow()}>{gpsRetrying ? "در حال بررسی GPS…" : "↻ تلاش مجدد GPS"}</button>}
               </div>
               <section className={`work-card ${working ? "active" : ""}`}>
-                <div className="work-card-top"><span className="live-dot"><i />{working ? gpsStatus === "active" ? "فعالیت و GPS در حال ثبت" : "فعالیت در حال ثبت" : "آماده شروع"}</span><button onClick={() => syncQueued().catch(() => undefined)}>↻</button></div>
+                <div className="work-card-top"><span className="live-dot"><i />{working ? gpsStatus === "active" ? "فعالیت و GPS در حال ثبت" : "فعالیت در حال ثبت" : "آماده شروع"}</span><button aria-label="همگام‌سازی اطلاعات" onClick={() => syncQueued().catch(() => undefined)}>↻</button></div>
                 <div className="timer">{formatDurationSeconds(todayWorkSeconds+(working?Math.max(0,(clockTick-workMinutesSyncedAt)/1000):0))}</div>
                 <p>{working ? `شروع این نوبت، ${formatPersianTime(workSessionStartAt)} · کارکرد واقعی امروز` : todayLastEndAt ? `ورود ${formatPersianTime(todayFirstStartAt)} · خروج ${formatPersianTime(todayLastEndAt)} · کارکرد واقعی امروز` : "حداقل روزانه ۸:۳۰ · اضافه‌کاری فقط پس از ۹:۰۰"}</p>
                 <button className={`work-toggle ${working ? "stop" : "start"}`} onClick={toggleWork} disabled={workToggleBusy}><span>{working ? "■" : workToggleBusy ? "⌖" : "▶"}</span>{working ? "پایان فعالیت" : workToggleBusy ? "در حال دریافت موقعیت دقیق..." : "شروع فعالیت"}</button>
@@ -1345,7 +1371,7 @@ function EmployeeApp() {
               </div>
               <div className="pending-score"><Icon>◈</Icon><div><b>{missions.reduce((sum,m)=>sum+Number(m.scorePending??0),0).toLocaleString("fa-IR")} امتیاز در انتظار تأیید</b><small>پس از تأیید سرپرست به امتیاز قطعی افزوده می‌شود</small></div><span>Pending</span></div>
 
-              <div className="section-title spaced"><div><h3>صف اولویت امروز شما</h3><p>{homePriorityQueue.length ? `${homePriorityQueue.length.toLocaleString("fa-IR")} کار آماده به ترتیب اولویت انجام` : "اولویت امروز"}</p></div><button onClick={() => {setScreen("missions"); setMissionTab("open");}}>همه مأموریت‌ها ←</button></div>
+              <div className="section-title spaced"><div><h3>صف اولویت امروز شما</h3><p>{homePriorityQueue.length ? `${homePriorityQueue.length.toLocaleString("fa-IR")} کار اول فهرست` : "اولویت امروز"}</p></div><button onClick={() => {setScreen("missions"); setMissionTab("open");setEmployeeMissionSearch("");}}>همه مأموریت‌ها ←</button></div>
               {homePriorityQueue.length > 0 ? <div className="home-priority-queue">{homePriorityQueue.map((mission, idx) => (
                 <div key={mission.id} className={`next-mission ${mission.backendStatus === "in_progress" ? "in-progress-card" : ""}`} role="button" onClick={() => openMissionDetail(mission)} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); openMissionDetail(mission); } }} tabIndex={0}>
                   <div className={`mission-accent ${mission.backendStatus === "in_progress" ? "teal" : mission.priority === "فوری" ? "urgent" : ""}`} />
@@ -1357,15 +1383,16 @@ function EmployeeApp() {
                     <span className="source">{mission.backendStatus === "in_progress" ? "در حال انجام" : mission.type === "خودم" ? "خودم" : "مدیر"}</span>
                   </div>
                   <h3>{mission.title}</h3>
-                  <p><Icon>⌖</Icon> {mission.destinationName ?? "مقصد هنگام انجام ثبت می‌شود"}</p>
-                  <div className="mission-foot"><span><Icon>◷</Icon> {mission.deadline ?? "بدون مهلت"}</span><button type="button" onClick={(event)=>{event.stopPropagation();openMissionDetail(mission)}}>{mission.backendStatus === "in_progress" ? (missionWorkEntryStep(mission) === 1 ? "ثبت نتیجه ←" : "ثبت مقصد ←") : "مشاهده و شروع ←"}</button></div>
+                  <MissionProgress mission={mission} />
+                  <p><Icon>⌖</Icon> {currentMissionStep(mission)?.destinationName ?? mission.destinationName ?? "مقصد هنگام انجام ثبت می‌شود"}</p>
+                  <div className="mission-foot"><span><Icon>◷</Icon> {mission.deadline ?? "بدون مهلت"}</span><span className="mission-view-hint">{mission.backendStatus === "in_progress" ? (missionWorkEntryStep(mission) === 1 ? "ثبت نتیجه ←" : "ثبت مقصد ←") : "مشاهده و شروع ←"}</span></div>
                 </div>
-              ))}</div> : <div className="next-mission" role="button" onClick={() => {if(nextMission)openMissionDetail(nextMission)}} onKeyDown={(event) => { if ((event.key === "Enter" || event.key === " ")&&nextMission) { event.preventDefault();openMissionDetail(nextMission); } }} tabIndex={0}>
+              ))}</div> : <div className="next-mission">
                 <div className="mission-accent" />
-                <div className="mission-head"><span className="priority">{nextMission?.priority ?? "عادی"}</span><span className="source">{nextMission?.type === "خودم" ? "ایجادشده توسط من" : "توسط مدیر"}</span></div>
-                <h3>{nextMission?.title ?? "مأموریت بازی وجود ندارد"}</h3>
-                <p><Icon>⌖</Icon> {nextMission?.destinationName ?? "برای ثبت مأموریت جدید از دکمه + پایین استفاده کنید"}</p>
-                <div className="mission-foot"><span><Icon>◷</Icon> {nextMission?.deadline ?? "بدون مهلت"}</span><button type="button" onClick={(event)=>{event.stopPropagation();setScreen("missions")}}>مشاهده مأموریت‌ها</button></div>
+
+                <h3>مأموریت آمادهٔ شروع ندارید</h3>
+
+                <div className="mission-foot"><button type="button" onClick={()=>{setScreen("missions");setEmployeeMissionSearch("")}}>مشاهده مأموریت‌ها</button></div>
               </div>}
             </>
           )}
@@ -1377,16 +1404,16 @@ function EmployeeApp() {
                 {[{id:"open",label:"باز"},{id:"in_progress",label:"در حال انجام"},{id:"follow_up",label:"پیگیری مجدد"},{id:"pending",label:"منتظر تأیید"},{id:"done",label:"انجام‌شده"}].map(t => <button key={t.id} className={missionTab === t.id ? "active" : ""} onClick={() => setMissionTab(t.id)}>{t.label}<span>{missions.filter(m=>m.status===t.id).length}</span></button>)}
               </div>
               <div className="employee-mission-controls">
-                <label className="employee-mission-sort"><span>مرتب‌سازی مأموریت‌ها</span><select value={employeeMissionSort} onChange={event=>setEmployeeMissionSort(event.target.value as typeof employeeMissionSort)}><option value="rank">اولویت انجام</option><option value="newest">جدیدترین ثبت</option><option value="deadline">مهلت نزدیک‌تر</option></select></label>
+                <label className="employee-mission-sort"><span>مرتب‌سازی مأموریت‌ها</span><select aria-label="مرتب‌سازی مأموریت‌ها" value={employeeMissionSort} onChange={event=>setEmployeeMissionSort(event.target.value as typeof employeeMissionSort)}><option value="rank">اولویت انجام</option><option value="newest">جدیدترین ثبت</option><option value="deadline">مهلت نزدیک‌تر</option></select></label>
                 <div className="employee-mission-search"><Icon>⌕</Icon><input aria-label="جستجوی مأموریت" value={employeeMissionSearch} onChange={event=>setEmployeeMissionSearch(event.target.value)} placeholder="جستجو در عنوان یا مقصد…" />{employeeMissionSearch&&<button type="button" aria-label="پاک کردن جستجو" onClick={()=>setEmployeeMissionSearch("")}>×</button>}</div>
               </div>
               <div className={`active-mission-capacity ${activeMissionCount >= MAX_CONCURRENT_MISSIONS ? "full" : ""}`}><Icon>▣</Icon><span><b>{activeMissionCount.toLocaleString("fa-IR")} از {MAX_CONCURRENT_MISSIONS.toLocaleString("fa-IR")} مأموریت هم‌زمان</b><small>{activeMissionCount >= MAX_CONCURRENT_MISSIONS ? "برای شروع مأموریت جدید، ابتدا یکی از کارهای در حال انجام را تعیین‌تکلیف کنید." : "می‌توانید مأموریت دیگری را نیز شروع کنید."}</small></span></div>
               <div className="mission-list">
                 {visibleEmployeeMissions.map(m => (
                   <div className="mission-list-card" role="button" key={m.id} onClick={() => openMissionDetail(m)} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); openMissionDetail(m); } }} tabIndex={0}>
-                    <div className="list-card-top"><span className={m.priority === "فوری" ? "priority" : "normal"}>{m.priority}</span><span className="source">{m.type === "خودم" ? "ایجادشده توسط من" : "توسط مدیر"}</span></div>
-                    {m.executionRank!=null&&<span className="execution-rank-tag">اولویت انجام {m.executionRank.toLocaleString("fa-IR")}</span>}
-                    <h3>{m.title}</h3>{m.referrerName && <p className="mission-referrer">ارجاع‌دهنده کار: <b>{m.referrerName}</b></p>}<p><Icon>◷</Icon>{m.meta}{Number(m.attemptCount ?? 0) > 0 ? ` · مراجعه ${Number(m.attemptCount).toLocaleString("fa-IR")}` : ""}</p>{m.latestStatusChangedAt&&<div className="mission-latest-status"><Icon>⌖</Icon><span><b>{m.latestStatusResult ? `آخرین وضعیت: ${m.latestStatusResult}` : m.latestStatusEventType === "started" ? "شروع کار ثبت شد" : m.latestStatusEventType === "destination_registered" ? "مقصد ثبت شد" : "آخرین تغییر وضعیت"}</b><small>{formatPersianDateTime(m.latestStatusChangedAt)}{m.latestStatusLocationLabel ? ` · ${m.latestStatusLocationLabel}` : ""}</small></span></div>}{["open","in_progress","follow_up"].includes(m.status) && <small className="mission-description-preview">{m.description?.trim() || "برای دیدن شرح کامل این مأموریت روی کارت بزنید."}</small>}
+                    <div className="list-card-top"><span className={m.priority === "فوری" ? "priority" : "normal"}>{m.priority}</span>{m.executionRank!=null&&<span className="execution-rank-tag">اولویت انجام {m.executionRank.toLocaleString("fa-IR")}</span>}<span className="source">{m.type === "خودم" ? "ایجادشده توسط من" : "توسط مدیر"}</span></div>
+
+                    <h3>{m.title}</h3>{m.workflowType==="multi_stage" && <MissionProgress mission={m} />}{m.referrerName && <p className="mission-referrer">ارجاع‌دهنده کار: <b>{m.referrerName}</b></p>}<p><Icon>◷</Icon>{m.meta}{Number(m.attemptCount ?? 0) > 0 ? ` · مراجعه ${Number(m.attemptCount).toLocaleString("fa-IR")}` : ""}</p>{m.latestStatusChangedAt&&<div className="mission-latest-status"><Icon>⌖</Icon><span><b>{m.latestStatusResult ? `آخرین وضعیت: ${m.latestStatusResult}` : m.latestStatusEventType === "started" ? "شروع کار ثبت شد" : m.latestStatusEventType === "destination_registered" ? "مقصد ثبت شد" : "آخرین تغییر وضعیت"}</b><small>{formatPersianDateTime(m.latestStatusChangedAt)}{m.latestStatusLocationLabel ? ` · ${m.latestStatusLocationLabel}` : ""}</small></span></div>}{["open","in_progress","follow_up"].includes(m.status) && <small className="mission-description-preview">{m.description?.trim() || "برای دیدن شرح کامل این مأموریت روی کارت بزنید."}</small>}
                     {m.status === "pending" ? <div className="approval-strip"><Icon>◌</Icon><span><b>{m.result ?? "در انتظار بررسی سرپرست"}</b><small>مشاهده گزارش ثبت‌شده ←</small></span></div> : m.status === "follow_up" ? <div className="follow-up-strip"><Icon>↻</Icon><span><b>{m.result ?? "نیازمند مراجعه و پیگیری دوباره"}</b><small>{m.backendStatus === "follow_up_pending" ? "گزارش قبلی در انتظار بررسی سرپرست است" : "مشاهده سابقه و شروع پیگیری بعدی ←"}</small></span></div> : m.status === "done" ? m.backendStatus === "cancelled" ? <div className="cancelled-strip"><Icon>×</Icon><span><b>لغو توسط مدیریت</b><small>این مأموریت دیگر نیاز به پیگیری ندارد · مشاهده دلیل ←</small></span></div> : <div className={`done-strip ${m.result && m.result !== "انجام شد" ? "not-completed" : ""}`}>{m.result === "انجام شد" ? "✓" : "◷"} {m.result ?? "گزارش ثبت‌شده"} <b>مشاهده جزئیات ←</b></div> : <span className="card-arrow" aria-hidden="true">{m.backendStatus === "in_progress" ? "مشاهده و ادامه" : "مشاهده شرح وظیفه"} ←</span>}
                   </div>
                 ))}
@@ -1414,15 +1441,16 @@ function EmployeeApp() {
               <div className="work-mission-context"><small>در حال انجام همین مأموریت</small><strong>{selectedMission.title}</strong></div>
               <button className="back-link" onClick={() => workStep===2||workStep===3 ? setWorkStep(workStep-1) : setScreen(workStep===4?"missions":"mission-detail")}>{workStep===2||workStep===3?"→ ویرایش مرحله قبل":workStep===4?"→ مأموریت‌ها":"→ بازگشت به همین مأموریت"}</button>
               {selectedMission.workflowType === "multi_stage" && <div className="mission-current-step"><b>مرحله {Number(selectedMission.currentStepNo??1).toLocaleString("fa-IR")} از {Number(selectedMission.steps?.length??0).toLocaleString("fa-IR")}</b> · {currentMissionStep(selectedMission)?.title}</div>}
-              <div className="stepper" aria-label="مراحل ثبت مأموریت">{["رسیدن","نتیجه","مدارک اختیاری","تأیید پایان"].map((label,s)=><span key={label} className={workStep>=s?"active":""} aria-current={workStep===s?"step":undefined}><i>{workStep>s?"✓":s+1}</i><b>{label}</b></span>)}</div>
+              <div className="stepper" aria-label="مراحل ثبت مأموریت">{["رسیدن","نتیجه","مدارک اختیاری","تأیید پایان"].map((label,s)=>!requiresArrival && s === 0 ? null : <span key={label} className={workStep>=s?"active":""} aria-current={workStep===s?"step":undefined}><i>{workStep>s?"✓":s+Number(requiresArrival)}</i><b>{label}</b></span>)}</div>
               {workStep === 0 && <section className="flow-panel">
                 <span className="flow-icon">⌖</span><h2>ثبت مقصد</h2><p>فقط وقتی به مقصد رسیدید و در جای امن توقف کردید، «ثبت مقصد و ادامه» را بزنید.</p>
                 {!working && <div className="mission-start-lock"><Icon>▣</Icon><span><b>فعالیت روزانه شروع نشده است</b><small>برای ثبت مقصد و شروع این مأموریت، ابتدا از صفحه خانه «شروع فعالیت» را بزنید.</small></span></div>}
                 {!selectedMission.startedAt && selectedMission.backendStatus !== "in_progress" && <div className="mission-score-warning"><Icon>!</Icon><span><b>شروع کار این مأموریت ثبت نشده است</b><small>می‌توانید گزارش را ثبت کنید؛ اما هنگام پایان مأموریت ۳ امتیاز به‌صورت خودکار کسر می‌شود.</small></span></div>}
-                <div className={`location-option selected ${latestGps ? "gps-ready" : "gps-waiting"}`}><Icon>◎</Icon><span><b>{latestGps ? "موقعیت فعلی آماده ثبت است" : "در انتظار موقعیت فعلی"}</b><small>{latestGps ? `دقت ${Math.round(latestGps.accuracy).toLocaleString("fa-IR")} متر · ${formatPersianTime(latestGps.recordedAt)}` : "GPS گوشی باید روشن و مجاز باشد"}</small></span><i>{latestGps ? "✓" : "…"}</i></div>
+                <div className={`location-option selected ${visitGps ? "gps-ready" : "gps-waiting"}`}><Icon>◎</Icon><span><b>{visitGps ? "موقعیت فعلی آماده ثبت است" : "در انتظار موقعیت فعلی"}</b><small>{visitGps ? `دقت ${Math.round(visitGps.accuracy).toLocaleString("fa-IR")} متر · ${formatPersianTime(visitGps.recordedAt)}` : "موقعیت تازه مربوط به همین نوبت کاری لازم است"}</small></span><i>{visitGps ? "✓" : "…"}</i></div>
+                {!visitGps && working && <button className="gps-retry-pill" type="button" disabled={gpsRetrying} onClick={() => void retryGpsNow()}>{gpsRetrying ? "در حال دریافت موقعیت…" : "دریافت موقعیت تازه"}</button>}
                 <label>نام یا آدرس مقصد <b>*</b><input value={destinationName} onChange={event=>setDestinationName(event.target.value)} placeholder="مثلاً: بانک رفاه، خیابان مرکزی" required /></label>
                 <div className="employee-map-privacy"><Icon>▣</Icon><span><b>نقشه فقط در پنل مدیر نمایش داده می‌شود</b><small>با ثبت این مقصد، یک پین شماره‌دار برای مأموریت امروز ساخته می‌شود.</small></span></div>
-                <button className="primary-wide" disabled={!working || destinationSaving} onClick={registerDestination}>{destinationSaving ? "در حال ثبت مقصد..." : "ثبت مقصد و ادامه"}</button>
+                <button className="primary-wide" disabled={!working || !visitGps || destinationSaving} onClick={registerDestination}>{destinationSaving ? "در حال ثبت مقصد..." : "ثبت مقصد و ادامه"}</button>
               </section>}
               {workStep === 1 && (selectedMission.workflowType==="task_list" ? <MissionTaskChecklist accountId={employeeUserId} mission={selectedMission} location={latestGps} onUpdate={updateMissionTask} onMessage={notify} onQueued={async()=>setPendingSync(await getOutboxCount(employeeUserId).catch(()=>1))} onContinue={(overall,summary)=>{setWorkResult(overall);setWorkReport(summary);setRequestSupervisorAction(false);setWorkStep(2)}}/> : <section className="flow-panel">
                 <span className="flow-icon">✓</span><h2>نتیجه کار چه بود؟</h2><p>یکی از گزینه‌ها را برای ثبت گزارش انتخاب کنید.</p>
@@ -1468,7 +1496,7 @@ function EmployeeApp() {
             {!["awaiting_supervisor","awaiting_employee","escalated"].includes(selectedMission.followUpRequestStatus??"") && <>
             {["open","in_progress","follow_up"].includes(selectedMission.status) && selectedMission.backendStatus !== "follow_up_pending" && <section className="mission-detail-actions mission-focus-actions" aria-label="قدم بعدی مأموریت">
               <div className="mission-next-copy"><small>قدم بعدی شما</small><h3>{selectedMission.backendStatus!=="in_progress"?"شروع این مأموریت":missionWorkEntryStep(selectedMission)===1?"ثبت نتیجه کار":"رسیدن به مقصد"}</h3><p>{selectedMission.backendStatus!=="in_progress"?"شرح کار و عکس‌های بالا را ببینید، سپس شروع را بزنید.":missionWorkEntryStep(selectedMission)===1?(currentMissionStep(selectedMission)&&!currentMissionStep(selectedMission)?.requiresLocation?"این مرحله نیاز به ثبت مقصد ندارد؛ نتیجه کار را مشخص کنید.":"رسیدن شما ثبت شده؛ نتیجه کار را مشخص کنید."):"وقتی در مقصد توقف کردید، رسیدن خود را ثبت کنید."}</p></div>
-              <ol className="mission-journey" aria-label="مراحل مأموریت">{["شروع","رسیدن","نتیجه"].map((label,index)=><li key={label} aria-current={index===(selectedMission.backendStatus!=="in_progress"?0:missionWorkEntryStep(selectedMission)===1?2:1)?"step":undefined}><span>{index+1}</span>{label}</li>)}</ol>
+              <ol className="mission-journey" aria-label="مراحل مأموریت">{["شروع","رسیدن","نتیجه"].map((label,index)=>!requiresArrival && index === 1 ? null : <li key={label} aria-current={index===(selectedMission.backendStatus!=="in_progress"?0:missionWorkEntryStep(selectedMission)===1?2:1)?"step":undefined}><span>{index+1-Number(!requiresArrival && index > 1)}</span>{label}</li>)}</ol>
               {!working && <div className="mission-start-lock"><Icon>▣</Icon><span><b>فعالیت روزانه شروع نشده است</b><small>برای شروع یا پایان این مأموریت ابتدا از خانه «شروع فعالیت» را بزنید.</small></span></div>}
               {selectedMission.backendStatus !== "in_progress" && activeMissionCount >= MAX_CONCURRENT_MISSIONS && <div className="mission-start-lock capacity-lock"><Icon>۳</Icon><span><b>ظرفیت مأموریت‌های هم‌زمان تکمیل است</b><small>ابتدا یکی از سه مأموریت در حال انجام را تعیین‌تکلیف کنید.</small></span></div>}
               <button className="primary-wide mission-main-action" disabled={!working || missionStarting || (selectedMission.backendStatus !== "in_progress" && activeMissionCount >= MAX_CONCURRENT_MISSIONS)} onClick={()=>startMission(selectedMission)}>{missionStarting?"در حال آماده‌سازی...":selectedMission.backendStatus==="in_progress"?(missionWorkEntryStep(selectedMission)===1?"ثبت نتیجه این مأموریت":"رسیدم؛ ثبت مقصد"):selectedMission.backendStatus==="follow_up"?"شروع پیگیری مجدد":"شروع این مأموریت"}</button>
@@ -1509,7 +1537,7 @@ function EmployeeApp() {
           <button className={screen === "report" || screen === "end-review" ? "active" : ""} onClick={openMyReport}><Icon>▤</Icon><span>گزارش من</span></button>
           <button className={["profile","notification-settings","account-settings"].includes(screen) ? "active" : ""} onClick={() => setScreen("profile")}><Icon>♙</Icon><span>حساب</span></button>
         </nav>
-        {toast && <div className="toast"><Icon>✓</Icon>{toast}</div>}
+        {toast && <div className="toast" role="status">{toast}</div>}
       </section>
 
       <div className="employee-context context-left">
@@ -2068,7 +2096,7 @@ function AdminPanel() {
       <div className="brand"><span className="brand-mark">ر</span><span><b>راهکار</b><small>مدیریت عملیات میدانی</small></span></div>
       <nav>{nav.map(n => <button key={n.id} className={screen === n.id ? "active" : ""} onClick={() => setScreen(n.id)}><Icon>{n.icon}</Icon><span>{n.label}</span>{n.count && <i>{n.count}</i>}</button>)}</nav>
       <div className="sidebar-help"><Icon>?</Icon><b>نیاز به راهنما دارید؟</b><p>راهنمای سریع سامانه را ببینید.</p><button type="button" onClick={() => setAdminHelpOpen(true)}>مشاهده راهنما</button></div>
-      <div className="admin-profile" role="button" tabIndex={0} onClick={()=>setScreen("account")} onKeyDown={event=>{if(event.key==="Enter")setScreen("account")}}><div className="avatar">{adminDisplayName.slice(0,2)}</div><span><b>{adminDisplayName}</b><small>{adminRole === "supervisor" ? "سرپرست تیم" : adminRole === "owner" ? "مالک سیستم" : "مدیر سیستم"}</small></span><button aria-label="حساب و امنیت">⋮</button></div>
+      <div className="admin-profile" role="button" aria-label="حساب و امنیت" tabIndex={0} onClick={()=>setScreen("account")} onKeyDown={event=>{if(event.key==="Enter" || event.key===" "){event.preventDefault();setScreen("account")}}}><div className="avatar">{adminDisplayName.slice(0,2)}</div><span><b>{adminDisplayName}</b><small>{adminRole === "supervisor" ? "سرپرست تیم" : adminRole === "owner" ? "مالک سیستم" : "مدیر سیستم"}</small></span><span aria-hidden="true">⋮</span></div>
     </aside>
     <section className="admin-main">
       <PushNotificationBootstrap active={adminSignedIn && Boolean(adminUserId)} userId={adminUserId} onMessage={notify} />
@@ -2109,12 +2137,12 @@ function AdminPanel() {
             <div className="mission-list-controls"><label className="mission-sort-control"><span>مرتب‌سازی</span><select aria-label="مرتب‌سازی مأموریت‌ها" value={adminMissionSort} onChange={event=>setAdminMissionSort(event.target.value as typeof adminMissionSort)}><option value="newest">جدیدترین ثبت</option><option value="oldest">قدیمی‌ترین ثبت</option><option value="deadline">مهلت نزدیک‌تر</option><option value="priority">اولویت بالاتر</option><option value="execution_rank">رتبه اجرا</option><option value="employee">نام کارمند</option><option value="status">وضعیت مأموریت</option></select></label><details className="mission-employee-filter"><summary>♙ {adminMissionAssignees.length ? `${adminMissionAssignees.length.toLocaleString("fa-IR")} کارمند انتخاب‌شده` : "همه کارکنان"}</summary><div className="mission-employee-filter-menu"><button type="button" className={!adminMissionAssignees.length?"active":""} onClick={()=>setAdminMissionAssignees([])}>همه کارکنان <small>{adminMissions.length.toLocaleString("fa-IR")} مأموریت</small></button>{adminMissionEmployeeOptions.map(user=><label key={user.id}><input type="checkbox" checked={adminMissionAssignees.includes(user.id)} onChange={()=>toggleAdminMissionAssignee(user.id)}/><span>{user.name}<small>{adminMissions.filter(mission=>mission.assignedTo===user.id).length.toLocaleString("fa-IR")} مأموریت</small></span></label>)}</div></details><button className="assign-mission-button" onClick={()=>openMissionForm()}>＋ تخصیص مأموریت</button></div>
           </div>
           {filteredAdminMissions.length ? <table><thead><tr><th>مأموریت</th><th>مسئول</th><th>ایجادکننده</th><th>تاریخ و ساعت ثبت</th><th>مهلت</th><th>وضعیت</th><th>امتیاز</th><th>عملیات</th></tr></thead><tbody>{filteredAdminMissions.map((m)=><tr key={m.id} className={m.completedAt ? "clickable-mission-row" : ""} onClick={()=>m.completedAt&&openMissionTrace(m)}>
-            <td><b>{m.title}</b>{m.executionRank!=null&&<span className="execution-rank-tag">رتبه اجرا {m.executionRank.toLocaleString("fa-IR")}</span>}<small>{m.destinationName || m.description || "مقصد هنگام انجام ثبت می‌شود"}{Number(m.attemptCount ?? 0)>0?` · ${Number(m.attemptCount).toLocaleString("fa-IR")} مراجعه`:""}</small>{m.workflowType==="task_list"&&<small className="mission-task-progress-inline">کارها: {(m.tasks??[]).filter(task=>task.status!=="open").length.toLocaleString("fa-IR")} از {(m.tasks??[]).length.toLocaleString("fa-IR")} تعیین وضعیت شده</small>}{Number(m.startCancellationCount ?? 0)>0&&<small className="mission-cancel-audit">انصراف از شروع: {m.lastStartCancellationReason || "بدون توضیح"} · {formatPersianDateTime(m.lastStartCancelledAt ?? undefined)}</small>}{m.status==="cancelled"&&<small className="mission-manager-cancel-audit">لغو توسط {m.cancelledByName || "مدیریت"}: {m.cancellationReason} · {formatPersianDateTime(m.cancelledAt ?? undefined)}</small>}</td>
+            <td><b>{m.title}</b>{m.workflowType==="multi_stage" && <MissionProgress mission={m} />}{m.executionRank!=null&&<span className="execution-rank-tag">رتبه اجرا {m.executionRank.toLocaleString("fa-IR")}</span>}<small>{m.destinationName || m.description || "مقصد هنگام انجام ثبت می‌شود"}{Number(m.attemptCount ?? 0)>0?` · ${Number(m.attemptCount).toLocaleString("fa-IR")} مراجعه`:""}</small>{m.workflowType==="task_list"&&<small className="mission-task-progress-inline">کارها: {(m.tasks??[]).filter(task=>task.status!=="open").length.toLocaleString("fa-IR")} از {(m.tasks??[]).length.toLocaleString("fa-IR")} تعیین وضعیت شده</small>}{Number(m.startCancellationCount ?? 0)>0&&<small className="mission-cancel-audit">انصراف از شروع: {m.lastStartCancellationReason || "بدون توضیح"} · {formatPersianDateTime(m.lastStartCancelledAt ?? undefined)}</small>}{m.status==="cancelled"&&<small className="mission-manager-cancel-audit">لغو توسط {m.cancelledByName || "مدیریت"}: {m.cancellationReason} · {formatPersianDateTime(m.cancelledAt ?? undefined)}</small>}</td>
             <td><span className="mini-user blue">{m.employeeName?.slice(0,2) ?? "—"}</span>{m.employeeName ?? "کاربر"}</td>
             <td>{m.source === "employee" ? "کارمند" : adminRole === "supervisor" ? "سرپرست" : "مدیر"}</td>
             <td className="mission-created-at"><b>{formatPersianDateTime(m.createdAt)}</b><small>ثبت خودکار سرور</small></td>
             <td>{m.deadline || "بدون مهلت"}</td>
-            <td><span className={`status ${m.status === "cancelled" ? "cancelled" : m.status === "open" || m.status === "revision" ? "open" : m.status === "in_progress" ? "running" : ["pending","pending_approval"].includes(m.status) ? "pending" : ["follow_up","follow_up_pending"].includes(m.status) ? "follow-up" : "done"}`}>{m.status === "cancelled" ? "لغوشده" : m.status === "open" ? "باز" : m.status === "in_progress" ? "در حال انجام" : ["pending","pending_approval"].includes(m.status) ? "منتظر تأیید" : m.status === "follow_up_pending" ? "پیگیری مجدد · منتظر بررسی" : m.status === "follow_up" ? "پیگیری مجدد" : m.status === "approved" ? "انجام‌شده" : m.status === "revision" ? "نیازمند اصلاح" : m.status === "rejected" ? "ردشده" : "انجام‌شده"}</span></td>
+            <td><span className={`status ${m.status === "cancelled" ? "cancelled" : m.status === "stage_waiting" || m.status === "open" || m.status === "revision" ? "open" : m.status === "in_progress" ? "running" : ["pending","pending_approval"].includes(m.status) ? "pending" : ["follow_up","follow_up_pending"].includes(m.status) ? "follow-up" : "done"}`}>{m.status === "cancelled" ? "لغوشده" : m.status === "stage_waiting" ? "در انتظار مرحله بعد" : m.status === "open" ? "باز" : m.status === "in_progress" ? "در حال انجام" : ["pending","pending_approval"].includes(m.status) ? "منتظر تأیید" : m.status === "follow_up_pending" ? "پیگیری مجدد · منتظر بررسی" : m.status === "follow_up" ? "پیگیری مجدد" : ["approved","completed"].includes(m.status) ? "انجام‌شده" : m.status === "revision" ? "نیازمند اصلاح" : m.status === "rejected" ? "ردشده" : "نیازمند بررسی"}</span></td>
             <td>{m.status === "cancelled" ? "—" : ["pending","pending_approval","follow_up_pending"].includes(m.status) ? <span className="score-pending">Pending</span> : Number(m.scoreConfirmed) > 0 ? `+${Number(m.scoreConfirmed).toLocaleString("fa-IR")}` : "—"}</td>
             <td><div className="mission-row-actions">{ACTIONABLE_EXECUTION_RANK_STATUSES.includes(m.status as typeof ACTIONABLE_EXECUTION_RANK_STATUSES[number])&&<div className="mission-rank-quick-group"><button type="button" className="rank-step-btn" title="افزایش اولویت (عدد کمتر)" disabled={(m.executionRank??5)<=1} onClick={event=>{event.stopPropagation();void updateMissionExecutionRank(m,Math.max(1,(m.executionRank??5)-1))}}>▲</button><label className="mission-rank-quick"><span>اولویت انجام</span><select aria-label={`اولویت انجام ${m.title}`} onClick={event=>event.stopPropagation()} value={m.executionRank??5} onChange={event=>void updateMissionExecutionRank(m,Number(event.target.value))}>{Array.from({length:9},(_,index)=>index+1).map(rank=><option key={rank} value={rank}>{rank.toLocaleString("fa-IR")}</option>)}</select></label><button type="button" className="rank-step-btn" title="کاهش اولویت (عدد بیشتر)" disabled={(m.executionRank??5)>=9} onClick={event=>{event.stopPropagation();void updateMissionExecutionRank(m,Math.min(9,(m.executionRank??5)+1))}}>▼</button></div>}{m.status === "open"&&<><button className="edit" onClick={event=>{event.stopPropagation();openMissionForm(m)}}><Icon>✎</Icon> ویرایش</button><button className="delete" onClick={event=>{event.stopPropagation();deleteMission(m)}}><Icon>×</Icon> حذف</button></>}{m.completedAt&&<button className="mission-trace-action" onClick={event=>{event.stopPropagation();openMissionTrace(m)}}><Icon>⌖</Icon> بررسی مراجعه ثبت‌شده</button>}{m.status !== "open"&&ADMIN_CANCELLABLE_MISSION_STATUSES.includes(m.status)&&<span className="mission-locked"><Icon>▣</Icon> قفل‌شده پس از شروع</span>}{ADMIN_CANCELLABLE_MISSION_STATUSES.includes(m.status)&&<button className="cancel" onClick={event=>{event.stopPropagation();setMissionCancelTarget(m);setMissionCancelReason("")}}><Icon>×</Icon> لغو مأموریت</button>}{m.status==="cancelled"&&<span className="mission-locked"><Icon>✓</Icon> تعیین‌تکلیف‌شده</span>}</div></td>
           </tr>)}</tbody></table> : <div className="empty-state"><span>▣</span><h3>موردی با این فیلتر پیدا نشد</h3><p>وضعیت، کارمند انتخاب‌شده یا روش مرتب‌سازی را تغییر دهید.</p></div>}

@@ -243,6 +243,7 @@ body {
 }
 .pending-score small,
 .pending-score > span {
+  color: #794a0a;
   font-size: 11px;
 }
 
@@ -325,7 +326,10 @@ body {
   color: #475569;
   line-height: 1.7;
 }
-.mission-foot button {
+.mission-foot button,
+.mission-foot .mission-view-hint {
+  display: inline-flex;
+  align-items: center;
   font-size: 12px;
   font-weight: 700;
   padding: 8px 14px;
@@ -464,6 +468,42 @@ body {
   height: calc(100vh - 60px);
   background: linear-gradient(180deg, #0f172a 0%, #172554 100%);
   padding: 20px 14px 16px;
+  color: #f8fafc;
+}
+.admin-sidebar .admin-profile {
+  background: #162449;
+}
+.admin-sidebar .admin-profile > span[aria-hidden] {
+  flex: none;
+  padding-inline: 8px;
+}
+.employee-stage .normal,
+.employee-stage .employee-map-privacy small,
+.admin-app :is(.mission-locked, .timeline time, .follow-up-message time, .neutral, .report-table td small) {
+  color: #42526b !important;
+}
+.admin-app :is(.status.running, .location-view-toggle button:not(.active)) {
+  color: #254c88 !important;
+}
+.admin-app :is(.pending > b, .report-policy small, .status.follow-up, .historical-route-coverage em, .coverage-badge.partial) {
+  color: #7a4607 !important;
+}
+.admin-app :is(.detail-head p, .status.done, .role-badge.admin, .coverage-badge.complete) {
+  color: #115c4a !important;
+}
+.prototype .advisory-facts code,
+.prototype .advisory-notices article small {
+  color: #475569;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.admin-app .mission-attachment-heading em {
+  color: #40516a;
+}
+.admin-profile small,
+.admin-profile button,
+.admin-sidebar .sidebar-support p {
+  color: #cbd5e1;
 }
 .admin-sidebar nav button {
   font-size: 13px;
@@ -551,6 +591,7 @@ body {
 .kpi b em,
 .kpi > i {
   font-size: 11px;
+  color: #475569;
 }
 .panel {
   border-radius: 16px;
@@ -600,6 +641,12 @@ td small {
   font-weight: 600;
   padding: 8px 12px;
   border-radius: 9px;
+}
+:is(.employee-report-periods, .filter-tabs, .period-selector, .follow-up-filter) button {
+  color: #40516a;
+}
+:is(.employee-report-periods, .filter-tabs, .period-selector, .follow-up-filter) button.active {
+  color: #173e96;
 }
 .status,
 .score-pending,
@@ -763,19 +810,337 @@ td small {
   }
 }
 
-@media (max-width: 760px) {
+@media (max-width: 760px), (max-width: 960px) and (max-height: 500px) and (pointer: coarse) {
+  /* Match the visible Safari viewport as the address bar expands or collapses. */
+  .prototype {
+    --switcher-height: calc(60px + env(safe-area-inset-top, 0px));
+    min-height: 100dvh;
+  }
+  .prototype-bar {
+    height: var(--switcher-height);
+    padding: env(safe-area-inset-top, 0px) max(12px, env(safe-area-inset-right)) 0 max(12px, env(safe-area-inset-left));
+  }
+  .mode-switch button {
+    min-height: 44px;
+    padding-inline: 12px;
+    color: #dbeafe;
+  }
+  .prototype :is(button, [role="button"], summary) {
+    touch-action: manipulation;
+  }
+  /* Override the legacy compact input sizes to avoid zoom on iOS focus. */
+  .prototype :is(.phone-shell, .admin-login-card, .admin-app) :is(input, select, textarea) {
+    font-size: 16px !important;
+    min-width: 0;
+  }
+  .employee-mission-search:focus-within,
+  .search:focus-within,
+  .mission-sort-control:focus-within,
+  .next-mission:focus-visible,
+  .mission-list-card:focus-visible {
+    outline: 3px solid #1d4ed8;
+    outline-offset: 2px;
+  }
+  .employee-mission-search,
+  .admin-actions .search {
+    min-height: 48px;
+    min-width: 0;
+    padding-inline-end: 2px;
+  }
+  .employee-mission-search input,
+  .admin-actions .search input {
+    min-height: 44px;
+  }
+  .employee-mission-search button,
+  .admin-actions .search-clear {
+    flex: none;
+    width: 44px;
+    height: 44px;
+    background: transparent;
+    font-size: 20px !important;
+  }
   .employee-stage {
-    padding: 0;
+    display: block;
+    min-height: calc(100vh - var(--switcher-height));
+    min-height: calc(100dvh - var(--switcher-height));
+    padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left);
   }
   .phone-shell {
-    height: calc(100dvh - 58px);
-    min-height: calc(100vh - 58px);
+    width: 100%;
+    height: calc(100vh - var(--switcher-height));
+    height: calc(100dvh - var(--switcher-height));
+    min-height: 0;
     border: 0;
     border-radius: 0;
     box-shadow: none;
   }
+  .app-header {
+    grid-template-columns: 44px minmax(0, 1fr) 44px;
+    padding: 8px 14px;
+    overflow-wrap: anywhere;
+  }
   .app-content {
-    padding: 14px 14px 110px;
+    min-height: 0;
+    padding: 12px 14px 18px;
+  }
+  /* Keep the scroll region above the navigation. Its centre button adds missions. */
+  .bottom-nav {
+    position: relative;
+    flex: none;
+    padding-bottom: max(10px, env(safe-area-inset-bottom));
+  }
+  .bottom-nav button {
+    min-width: 44px;
+    flex: 1;
+    color: #475569;
+    font-size: 12px !important;
+  }
+  .bottom-nav .nav-add {
+    flex: 0 0 50px;
+    transform: none;
+    justify-content: center;
+  }
+  .employee-stage .fab {
+    display: none;
+  }
+  .employee-stage .toast {
+    position: static;
+    order: 0;
+    flex: none;
+    margin: 0 12px 6px;
+    padding: 8px 12px;
+    max-height: 18vh;
+    overflow: auto;
+  }
+  .employee-stage .bottom-nav {
+    order: 1;
+  }
+  .employee-stage .list-card-top {
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .employee-stage .list-card-top .execution-rank-tag {
+    margin: 0;
+  }
+  .employee-stage .mission-safety-note {
+    padding-block: 4px;
+    margin-bottom: 6px;
+  }
+  .work-card.active {
+    background: linear-gradient(135deg, #0f766e, #115e59 55%, #1d4ed8);
+  }
+  .work-card-top button {
+    min-width: 44px;
+    min-height: 44px;
+    border: 1px solid #ffffff99;
+    border-radius: 12px;
+    color: white;
+    font-size: 20px !important;
+  }
+  .work-card p {
+    color: white;
+    font-size: 13px;
+  }
+  .offline-banner {
+    flex-wrap: wrap;
+    overflow-wrap: anywhere;
+  }
+  .offline-banner > span {
+    flex-basis: 185px;
+  }
+  .employee-stage :is(.offline-banner button, .gps-retry-pill, .missed-start-trigger, .section-title button, .back-link, .mission-foot button, .mission-view-hint, .chips button) {
+    min-height: 44px;
+    font-size: 14px !important;
+  }
+  .prototype :is(.employee-report-periods, .report-screen-head, .filter-tabs, .period-selector, .follow-up-filter, .report-export-actions) :is(button, a) {
+    min-height: 44px;
+    font-size: 14px !important;
+  }
+  .employee-stage .pending-score small,
+  .prototype :is(.notification-items small, .notification-items time, .notification-help, .mobile-form small, .report-intro p) {
+    font-size: 13px !important;
+    color: #40516a !important;
+  }
+  .prototype :is(.account-settings-card label, .notification-items b) {
+    font-size: 14px;
+    overflow-wrap: anywhere;
+  }
+  .phone-shell :is(.work-toggle, .primary-wide) {
+    font-size: 16px !important;
+  }
+  .employee-stage .mission-tabs {
+    display: grid !important;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 4px;
+    margin-bottom: 8px;
+  }
+  .mission-tabs button {
+    grid-column: span 2;
+    min-width: 0;
+    min-height: 44px;
+    padding: 4px;
+    justify-content: center;
+    gap: 4px;
+    white-space: normal;
+    color: #334155;
+    font-size: 13px !important;
+  }
+  .mission-tabs button:nth-last-child(-n+2) {
+    grid-column: span 3;
+  }
+  .mission-tabs span {
+    margin: 0;
+    padding: 1px 4px;
+    background: #f8fafc;
+  }
+  .mission-tabs button.active {
+    color: #173e96;
+    box-shadow: inset 0 0 0 2px #305fc0;
+  }
+  @media (min-width: 360px) {
+    .employee-mission-controls {
+      grid-template-columns: minmax(0, 41%) minmax(0, 1fr);
+    }
+    .employee-mission-sort > span {
+      display: none;
+    }
+    .employee-mission-controls .employee-mission-sort {
+      padding: 0;
+      min-width: 0;
+    }
+    .employee-mission-controls .employee-mission-sort select {
+      width: 100%;
+      max-width: 100%;
+      padding-inline: 5px;
+      border: none;
+    }
+    .employee-mission-search input {
+      min-width: 0;
+    }
+  }
+  .employee-mission-sort {
+    margin-bottom: 0;
+    padding-block: 4px;
+    font-size: 13px;
+  }
+  .employee-mission-sort select {
+    flex: none;
+    max-width: 60%;
+  }
+  .employee-stage .active-mission-capacity {
+    color: #155e51;
+  }
+  .employee-stage :is(.active-mission-capacity.full, .mission-start-lock) {
+    color: #854d0e;
+  }
+  .employee-stage :is(.next-mission, .mission-list-card, .mission-detail-screen, .work-flow) {
+    overflow-wrap: anywhere;
+  }
+  .employee-stage :is(.next-mission, .mission-list-card) h3,
+  .mission-detail-hero h2 {
+    font-size: 17px;
+  }
+  .employee-stage :is(.mission-list-card, .next-mission) .mission-progress-hint {
+    display: block;
+    margin-block: 6px;
+    font-size: 14px;
+    font-weight: 700;
+    color: #1e4294;
+  }
+  .employee-stage .mission-list-card .card-arrow {
+    position: static;
+    height: auto;
+    margin-top: 10px;
+    text-align: center;
+    font-size: 14px !important;
+  }
+  .employee-stage :is(.mission-list-card, .mission-detail-screen, .task-checklist-items, .active-mission-capacity, .mission-tab-empty, .offline-banner) small,
+  .employee-stage :is(.mission-referrer, .mission-referrer b, .task-list-help, .mission-detail-hero p) {
+    font-size: 13px !important;
+  }
+  .employee-stage :is(.mission-list-card > p, .next-mission p, .mission-detail-card, .mission-task-description b, .mission-start-lock b, .active-mission-capacity b, .mission-safety-note) {
+    font-size: 14px;
+  }
+  .mission-list-card .mission-latest-status small,
+  .mission-list-card .mission-description-preview {
+    color: #405571;
+  }
+  .mission-task-summary header,
+  .mission-foot {
+    display: flex;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .employee-stage :is(.task-checklist-items, .result-grid) button {
+    font-size: 15px !important;
+    line-height: 1.7;
+  }
+  .task-result-editor > div button.selected {
+    color: #173e96;
+    border-color: #305fc0;
+    box-shadow: inset 0 0 0 1px #305fc0;
+  }
+  .save-task-result:disabled {
+    color: #475569;
+    background: #e2e8f0;
+  }
+
+  /* Manager mission forms and list actions. Keep the table independently scrollable. */
+  .admin-app :is(.admin-actions, .admin-mobile-nav, .mission-table-toolbar, .mission-row-actions, .mission-modal) button,
+  .mission-employee-filter :is(summary, label) {
+    min-height: 44px;
+    min-width: 44px;
+    font-size: 14px !important;
+  }
+  .mission-modal .drawer-head button {
+    color: #475569;
+  }
+  .mission-table-toolbar select,
+  .mission-modal :is(input:not([type="checkbox"], [type="file"]), select) {
+    min-height: 44px;
+  }
+  .mission-modal-backdrop:not(.mission-trace-backdrop) {
+    grid-template-columns: minmax(0, 1fr);
+    padding: max(10px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+    overscroll-behavior: contain;
+  }
+  .mission-modal {
+    padding: 14px;
+    overflow-wrap: anywhere;
+  }
+  .mission-modal :is(.mission-steps-editor, .mission-tasks-editor, .mission-step-editor, .mission-task-editor) {
+    min-width: 0;
+    padding: 9px;
+  }
+  .mission-modal :is(label, select) {
+    min-width: 0;
+    max-width: 100%;
+  }
+  .admin-app .mission-modal :is(small, .deadline-help, .mission-form-error),
+  .mission-employee-filter-menu label > span {
+    font-size: 13px !important;
+  }
+  .mission-modal :is(.mission-workflow-selector, .mission-attachment-dropzone, .server-time-note) small {
+    color: #405571;
+  }
+  .mission-modal :is(.mission-step-editor, .mission-task-editor) header {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .mission-modal .mission-step-grid {
+    margin-block: 10px;
+  }
+  .mission-modal .mission-step-location input {
+    flex: none;
+    margin: 0;
+  }
+  .mission-attachment-drafts article {
+    grid-template-columns: 54px minmax(0, 1fr) 44px;
+  }
+  .mission-modal .drawer-actions .primary {
+    height: auto;
+    padding-block: 10px;
   }
   .login-stage {
     padding: 16px;

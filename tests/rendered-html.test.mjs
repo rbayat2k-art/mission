@@ -226,7 +226,10 @@ test("locks mission work outside an active shift and reports daily weekly and mo
   ]);
 
   assert.match(page, /if \(!working\) return notify\("برای شروع کار روی مأموریت/);
-  assert.match(page, /disabled=\{!working \|\| destinationSaving\} onClick=\{registerDestination\}/);
+  assert.match(page, /disabled=\{!working \|\| !visitGps \|\| destinationSaving\} onClick=\{registerDestination\}/);
+  assert.match(page, /if \(!isVisitFix\(latestGps, workSessionStartAt\)\) return notify/);
+  assert.match(summaryHelper, /status IN \('open', 'in_progress', 'stage_waiting', 'revision', 'follow_up', 'follow_up_pending'\)/);
+  assert.match(page, /m.status === "stage_waiting" \? "در انتظار مرحله بعد"/);
   assert.match(page, /formatDurationSeconds\(todayWorkSeconds\+\(working\?Math\.max\(0,\(clockTick-workMinutesSyncedAt\)\/1000\):0\)\)/);
   assert.match(page, /ورود \$\{formatPersianTime\(todayFirstStartAt\)\} · خروج/);
   assert.match(page, /۷ روز اخیر/);
@@ -411,9 +414,9 @@ test("ships a standard Node.js MySQL and cPanel production target", async () => 
   ]);
 
   const manifest = JSON.parse(packageJson);
-  assert.equal(manifest.dependencies.next, "16.3.4");
+  assert.equal(manifest.dependencies.next, "16.5.3");
   assert.equal(manifest.devDependencies["@next/eslint-plugin-next"], manifest.dependencies.next);
-  assert.match(packageJson, /"mysql2": "3\.23\.3"/);
+  assert.match(packageJson, /"mysql2": "3\.27\.0"/);
   assert.doesNotMatch(packageJson, /vinext|wrangler|cloudflare/);
   assert.match(database, /mysql2\/promise/);
   assert.match(database, /DB_HOST/);

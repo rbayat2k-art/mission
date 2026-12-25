@@ -206,6 +206,10 @@ test("mission start, destination, every task and completion survive rapid repeat
   await page.getByRole("heading",{name:mission.title,exact:true}).click();
   await twice(page.getByRole("button",{name:"شروع این مأموریت",exact:true}));
   await expect(page.getByRole("heading",{name:"ثبت مقصد",exact:true})).toBeVisible();
+  // A device can return a cached fix that predates the session. A later fix
+  // must enable arrival without reloading or submitting a duplicate.
+  await context.setGeolocation({latitude:35.00001,longitude:51.00002,accuracy:6});
+  await expect(page.getByRole("button",{name:"ثبت مقصد و ادامه",exact:true})).toBeEnabled();
   await twice(page.getByRole("button",{name:"ثبت مقصد و ادامه",exact:true}));
   await expect(page.getByRole("button",{name:"ادامه و مرور نهایی مأموریت"})).toBeDisabled();
   await expect(page.getByRole("button",{name:"ثبت نتیجه این کار",exact:true})).toBeDisabled();

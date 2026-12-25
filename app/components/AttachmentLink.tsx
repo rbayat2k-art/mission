@@ -91,7 +91,7 @@ export default function AttachmentLink({ attachment, accountId, children }: { at
   const image = IMAGE_TYPES.includes(attachment.contentType);
   return <>
     <a href={`/api/attachments/${encodeURIComponent(attachment.id)}`} target={image ? undefined : "_blank"} rel="noreferrer"
-      onClick={event => { if (image) { event.preventDefault(); setOpen(true); } }}>
+      onClick={event => { if (image) { event.preventDefault(); event.currentTarget.focus({ preventScroll:true }); setOpen(true); } }}>
       {children ?? attachment.fileName}
     </a>
     {open && <ImagePreview key={`${accountId}:${attachment.id}`} attachment={attachment} accountId={accountId} onClose={close} />}

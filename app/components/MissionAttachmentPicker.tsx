@@ -107,19 +107,21 @@ export default function MissionAttachmentPicker({ files, disabled = false, onCha
       <b>فایل را انتخاب کنید یا اینجا رها کنید</b>
       <small>برای افزودن اسکرین‌شات، همین فرم را باز نگه دارید و Ctrl+V بزنید.</small>
       <small>JPG، PNG، PDF، Word، Excel، متن و صوت · هر فایل تا ۱۰ مگابایت</small>
-      <input
-        ref={inputRef}
-        className="file-input-hidden"
-        type="file"
-        multiple
-        accept="image/jpeg,image/png,.pdf,.doc,.docx,.xls,.xlsx,.txt,audio/*"
-        disabled={disabled}
-        onChange={event => {
-          addFiles(Array.from(event.target.files ?? []), "picker");
-          event.target.value = "";
-        }}
-      />
     </div>
+    <input
+      ref={inputRef}
+      className="file-input-hidden"
+      type="file"
+      multiple
+      aria-label="انتخاب فایل راهنمای مأموریت"
+      accept="image/jpeg,image/png,.pdf,.doc,.docx,.xls,.xlsx,.txt,audio/*"
+      disabled={disabled}
+      onChange={event => {
+        addFiles(Array.from(event.target.files ?? []), "picker");
+        event.target.value = "";
+      }}
+    />
+
     {files.length > 0 && <div className="mission-attachment-drafts">
       {files.map((file, index) => <article key={fileKey(file)}>
         {previews[index]?.url ? <Image unoptimized width={64} height={48} src={previews[index].url!} alt={`پیش‌نمایش ${file.name}`} /> : <span>▤</span>}

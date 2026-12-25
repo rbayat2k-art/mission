@@ -9,6 +9,7 @@ export function createMissionRefresh<T>(options: {
   let disposed = false;
   let controller: AbortController | null = null;
   let pending: Promise<void> | null = null;
+  let followUp: Promise<void> | null = null;
   return {
     refresh(): Promise<void> {
       if (disposed) return Promise.resolve();
@@ -21,6 +22,19 @@ export function createMissionRefresh<T>(options: {
         if (!disposed && !request.signal.aborted && revision === options.revision()) options.apply(value);
       }).finally(() => { clearTimeout(timeout); pending = null; });
       return pending;
+    },
+    // A reconnect or notification during an older GET can refer to a newer
+    // snapshot. Queue at most one trailing read, including after a failed GET.
+    signal(): Promise<void> {
+      if (disposed || !pending) return this.refresh();
+      if (followUp) return followUp;
+      const revision = options.revision();
+      const next = () => {
+        followUp = null;
+        if (!disposed && revision === options.revision()) return this.refresh();
+      };
+      followUp = pending.then(next, next);
+      return followUp;
     },
     dispose() { disposed = true; controller?.abort(); },
   };
